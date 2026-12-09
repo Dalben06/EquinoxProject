@@ -4,7 +4,7 @@ Guia de uma página para quem chega hoje no projeto. Os caminhos são relativos 
 
 ## Projetos da solution
 
-Todos os projetos têm `<TargetFramework>net9.0</TargetFramework>` (ex.: `src/Equinox.UI.Web/Equinox.UI.Web.csproj:3`). As pastas de camada vêm de `Equinox.sln` (`NestedProjects`).
+Todos os projetos têm `<TargetFramework>net10.0</TargetFramework>` (ex.: `src/Equinox.UI.Web/Equinox.UI.Web.csproj:3`). As pastas de camada vêm de `Equinox.sln` (`NestedProjects`).
 
 - **Equinox.UI.Web** (1 - Presentation): site MVC + Razor Pages do Identity; CRUD de clientes em `src/Equinox.UI.Web/Controllers/CustomerController.cs`.
 - **Equinox.Services.Api** (2 - Services): Web API REST com Swagger e login JWT; `src/Equinox.Services.Api/Controllers/CustomerController.cs` e `AccountController.cs`.
@@ -67,8 +67,7 @@ As portas não aparecem em nenhum dos `Program.cs`. Elas vêm só de `Properties
 | Docker | `EXPOSE 80/443`, mas imagem `dotnet/aspnet:6.0` (`Dockerfile:3-6`) | Mesmo caso (`Dockerfile:3-6`) |
 
 Pontos de atenção:
-- Os Dockerfiles usam .NET 6 e os projetos usam `net9.0`, então devem estar desatualizados.
-- O último commit trocou os textos do site para ".NET 10", mas o alvo de compilação continua `net9.0`. O `AGENTS.md` manda instalar o SDK 9.0, o que bate com os csproj. Fora isso, o arquivo só trata de setup e não diz nada sobre arquitetura.
+- Os Dockerfiles usam .NET 6 e os projetos usam `net10.0`, então devem estar desatualizados.
 - O `appsettings.json` base dos dois apps não tem `DefaultConnection`, e o da API não tem `AppSettings`. Em Production, `AddJwtSupport` leria `SecretKey` nulo (`AspNetIdentityConfig.cs:84-85`).
 - A API em Development deve falhar no banco do Identity. Nesse ambiente o Identity usa SQLite (`AspNetIdentityConfig.cs:42-46`), mas a connection string da API é de SQL Server LocalDB (`src/Equinox.Services.Api/appsettings.Development.json:3`). LocalDB só existe no Windows, então no macOS só o site sobe "de primeira", com SQLite (`src/Equinox.UI.Web/appsettings.Development.json:3`).
 

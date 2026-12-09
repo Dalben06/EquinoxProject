@@ -10,7 +10,7 @@ dotnet test                                             # único projeto: tests/
 dotnet test --filter "FullyQualifiedName~DomainTests"   # uma classe (ou ~Classe.Metodo para um teste)
 ```
 
-Os projetos são `net9.0`: é preciso ter o runtime .NET 9, mesmo que o site diga ".NET 10".
+Os projetos são `net10.0`: é preciso ter o SDK e o runtime .NET 10.
 
 **Site** (sempre com `dotnet watch`, em segundo plano):
 ```bash
