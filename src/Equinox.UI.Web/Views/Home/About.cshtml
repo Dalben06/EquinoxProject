@@ -1,0 +1,67 @@
+@{
+    ViewData["Title"] = "Sobre";
+}
+
+<h1>Sobre o Equinox Project</h1>
+<p class="lead">
+    O Equinox é um projeto open-source de referência em ASP.NET Core (.NET 10) que mostra, na prática,
+    como construir uma aplicação bem estruturada usando DDD, CQRS e Event Sourcing.
+</p>
+
+<h2 class="mt-4 mb-3">Principais funcionalidades</h2>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-users"></i> Gestão de clientes</h5>
+                <p class="card-text">Liste, consulte os detalhes, cadastre, edite e remova clientes através de um CRUD completo.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-history"></i> Histórico de alterações</h5>
+                <p class="card-text">Com Event Sourcing, cada mudança em um cliente é gravada como um evento e pode ser consultada no histórico do cliente.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-user-lock"></i> Autenticação e permissões</h5>
+                <p class="card-text">
+                    Login e registro com ASP.NET Identity. A consulta é pública; cadastrar e editar exigem a permissão
+                    <code>Customers: Write</code> e remover exige <code>Customers: Remove</code>.
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-check-circle"></i> Validação</h5>
+                <p class="card-text">As regras de negócio são validadas no domínio com FluentValidation e as mensagens aparecem direto nos formulários.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-plug"></i> API REST</h5>
+                <p class="card-text">Uma Web API com autenticação JWT e documentação interativa no Swagger UI expõe as mesmas funcionalidades.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas fa-layer-group"></i> Arquitetura</h5>
+                <p class="card-text">Camadas separadas (UI, Application, Domain, Infra), MediatR para comandos e eventos, EF Core e AutoMapper.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<a class="btn btn-primary" asp-controller="Customer" asp-action="Index"><i class="fas fa-list"></i> Ver clientes</a>
