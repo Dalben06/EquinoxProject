@@ -109,23 +109,25 @@
                 //url: "http://equinoxproject.azurewebsites.net/customer-management/customer-history/" + customerId,
                 cache: false
             }).done(function(data) {
-                var formatHtml = "<table class='table table-striped'>";
-                formatHtml += "<thead><th>Action</th><th>When</th><th>Id</th><th>Name</th><th>E-mail</th><th>Birth Date</th><th>By User</th></thead>";
+                var headers = ["Ação", "Quando", "Id", "Nome", "E-mail", "Data de nascimento", "Usuário"];
+                var headerRow = $("<tr>");
+                headers.forEach(function(header) {
+                    headerRow.append($("<th>").text(header));
+                });
 
-                for (var i = 0; i < data.length; i++) {
-                    var change = data[i];
-                    formatHtml += "<tr>";
-                    formatHtml += "<td>" + change.action + "</td>";
-                    formatHtml += "<td>" + change.timestamp + "</td>";
-                    formatHtml += "<td>" + change.id + "</td>";
-                    formatHtml += "<td>" + change.name + "</td>";
-                    formatHtml += "<td>" + change.email + "</td>";
-                    formatHtml += "<td>" + change.birthDate + "</td>";
-                    formatHtml += "<td>" + change.who + "</td>";
-                    formatHtml += "</tr>";
-                }
-                formatHtml += "</table>";
-                $("#customerHistoryData").html(formatHtml);
+                var body = $("<tbody>");
+                data.forEach(function(change) {
+                    var row = $("<tr>");
+                    [change.action, change.timestamp, change.id, change.name, change.email, change.birthDate, change.who].forEach(function(value) {
+                        row.append($("<td>").text(value));
+                    });
+                    body.append(row);
+                });
+
+                var table = $("<table class='table table-striped'>")
+                    .append($("<thead>").append(headerRow))
+                    .append(body);
+                $("#customerHistoryData").empty().append(table);
             });
         });
 </script>
