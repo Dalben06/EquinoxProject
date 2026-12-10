@@ -64,12 +64,11 @@ As portas não aparecem em nenhum dos `Program.cs`. Elas vêm só de `Properties
 | Migrations/seed | `app.UseDbSeed()` (`Program.cs:37`): migra os 3 contextos e semeia dados só em Development ou no ambiente "Docker" (`Configurations/DbMigrationHelpers.cs:30-36`) | Não roda migrations |
 | Porta "Self Hosted" (`dotnet run`) | https 61666 / http 61093 (`launchSettings.json:43`) | https 5001 / http 5000, abre `/swagger` (`launchSettings.json:44`) |
 | Porta IIS Express | http 10262 / ssl 44314 (`launchSettings.json:6-7`) | http 59223 / ssl 44389 (`launchSettings.json:6-7`) |
-| Docker | `EXPOSE 80/443`, mas imagem `dotnet/aspnet:6.0` (`Dockerfile:3-6`) | Mesmo caso (`Dockerfile:3-6`) |
+| Docker (`docker-compose.yml`) | Imagem `dotnet/aspnet:10.0`, HTTP 8080, usuário não-root; ambiente Development com SQLite no volume `web-data`; host http://localhost:5081 | Imagem `dotnet/aspnet:10.0`, HTTP 8080; ambiente Staging com SQL Server 2022 (serviço `sqlserver`, banco criado por `sql/GenerateDataBase.sql`); host http://localhost:5080 |
 
 Pontos de atenção:
-- Os Dockerfiles usam .NET 6 e os projetos usam `net10.0`, então devem estar desatualizados.
 - O `appsettings.json` base dos dois apps não tem `DefaultConnection`, e o da API não tem `AppSettings`. Em Production, `AddJwtSupport` leria `SecretKey` nulo (`AspNetIdentityConfig.cs:84-85`).
-- A API em Development deve falhar no banco do Identity. Nesse ambiente o Identity usa SQLite (`AspNetIdentityConfig.cs:42-46`), mas a connection string da API é de SQL Server LocalDB (`src/Equinox.Services.Api/appsettings.Development.json:3`). LocalDB só existe no Windows, então no macOS só o site sobe "de primeira", com SQLite (`src/Equinox.UI.Web/appsettings.Development.json:3`).
+- A API em Development deve falhar no banco do Identity. Nesse ambiente o Identity usa SQLite (`AspNetIdentityConfig.cs:42-46`), mas a connection string da API é de SQL Server LocalDB (`src/Equinox.Services.Api/appsettings.Development.json:3`). LocalDB só existe no Windows. Fora dele, use o `docker-compose.yml`: lá a API roda em Staging, onde os 3 contextos usam SQL Server.
 
 ## Fluxo do site (cadastro de um cliente até o banco)
 
@@ -111,8 +110,6 @@ Existe uma segunda superfície de autenticação. `MapIdentityApi<IdentityUser>(
 
 - **Se os tokens de `MapIdentityApi` funcionam nos controllers.** `AddJwtSupport` roda depois de `AddIdentityApiSupport` e redefine o esquema padrão para JwtBearer. Pela leitura do código, `[Authorize]` provavelmente aceita só o JWT de `/account/enter`. Não testei.
 - **O que `CommandHandler.Commit` faz por dentro.** A classe vem do NetDevPack. Presumo que chame `IUnitOfWork.Commit()` e converta falha em erro, mas o código não está neste repositório.
-- **A senha do usuário semeado.** O código só tem o hash (`DbMigrationHelpers.cs:58`).
-- **Quando o ambiente "Docker" é usado.** `DbMigrationHelpers.cs:30` o testa, mas nenhum perfil de `launchSettings.json` nem Dockerfile define `ASPNETCORE_ENVIRONMENT=Docker`.
-- **Se as migrations servem para SQL Server.** As migrations versionadas foram geradas para SQLite (`*_SQLite.cs`), e não sei se rodam sem ajuste nos ambientes que usam SQL Server. Também não sei para que serve hoje `sql/GenerateDataBase.sql`, de 2016.
-- **Como staging e produção são configurados.** O repositório não tem pipeline nem infraestrutura, e os `appsettings` de Staging e Testing apontam para LocalDB.
-- **Se a API sobe em Development.** Não executei a API nem o site. A divergência SQLite/LocalDB vem da leitura do código.
+- **Para que serve o ambiente "Docker".** `DbMigrationHelpers.cs:30` o testa, mas ninguém o usa: no `docker-compose.yml` o site roda em Development. Se fosse usado, o site tentaria aplicar as migrations SQLite no SQL Server e quebraria.
+- **Se as migrations servem para SQL Server.** As migrations versionadas foram geradas para SQLite (`*_SQLite.cs`), e usam colunas `TEXT`, então não servem para SQL Server. No SQL Server, o banco é criado pelo `sql/GenerateDataBase.sql`, gerado do modelo EF 10 com `dotnet ef dbcontext script`.
+- **Como staging e produção são configurados.** O repositório não tem pipeline nem infraestrutura, e os `appsettings` de Staging e Testing apontam para LocalDB. O `docker-compose.yml` é só de desenvolvimento.

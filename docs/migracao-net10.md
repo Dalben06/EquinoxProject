@@ -43,7 +43,7 @@ Nenhum pacote de terceiro foi atualizado, então nenhuma licença mudou. O únic
 ### CI e documentação
 - `.github/workflows/dotnet-core.yml`: `dotnet-version: 10.0.x`. As versões das actions não mudaram.
 - `CLAUDE.md`, `docs/arquitetura.md` e `README.md` agora citam `net10.0` / ASP.NET 10.0.
-- Os Dockerfiles continuam em .NET 6, sem alteração (o CLAUDE.md manda ignorá-los).
+- Os Dockerfiles foram migrados para .NET 10 depois, junto com o `docker-compose.yml` (item 13 do `docs/melhorias.md`).
 
 ## Breaking changes avaliados (nenhum exigiu mudança de código)
 | Item da doc | Situação no Equinox |
@@ -67,8 +67,16 @@ Nenhum pacote de terceiro foi atualizado, então nenhuma licença mudou. O únic
   - Funcionaram também a listagem, o cadastro, os detalhes e a edição de cliente, além do histórico (event store).
 - API (`--no-launch-profile`, Development): `/swagger` abre e o `swagger.json` é gerado (OpenAPI 3.0.4) com o Swashbuckle 8.1.0. `/manage/info` e `POST /customer` sem token → 401. Os endpoints que usam o banco não foram testados, porque a API usa LocalDB e fora do Windows continua dando 500, como antes.
 
-## Pendência
-O caminho SQL Server da API ainda não foi validado no .NET 10. Ele envolve o EF Core SqlServer 10.0.16 e o `Microsoft.Data.SqlClient` 6.1.8, que subiu de major (era 5.1.6). O plano para validar (SQL Server em Docker + `sql/GenerateDataBase.sql` atualizado) é o **item 13 do `docs/melhorias.md`**, com prioridade máxima na próxima leva de correções. Até lá, teste no Windows com LocalDB antes de publicar.
+## Pendência (resolvida em 10/12/2026)
+O caminho SQL Server da API (EF Core SqlServer 10.0.16 + `Microsoft.Data.SqlClient` 6.1.8, que subiu de major) foi validado com o `docker-compose.yml`. A API rodou em Staging contra o SQL Server 2022 em container, num Mac arm64. Resultados:
+- `GET /customer` → 200.
+- `POST /account/enter` → JWT.
+- `POST`, `PUT` e `DELETE /customer` → 204.
+- `GET /customer/history/{id}` → eventos gravados no SQL Server.
+- Usuário sem claims → 403.
+- Log sem `fail:`.
+
+Detalhes no item 13 do `docs/melhorias.md`.
 
 ## Avisos que restaram (não corrigidos de propósito, por não serem migração)
 - **NU1510** em `System.ComponentModel`, `System.Security.Claims` (Domain) e `System.Formats.Asn1` (Infra.Data): os pacotes já vêm no framework e podem ser removidos.

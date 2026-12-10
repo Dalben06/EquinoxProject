@@ -8,64 +8,10 @@ A coluna **Padrão** marca o que toca uma convenção do `CLAUDE.md` (fluxo coma
 
 | Situação | Itens |
 |---|---|
-| **Prioridade máxima (próxima leva)** | **13** |
-| Aplicadas | 1, 2, 3 |
+| Aplicadas | 1, 2, 3, 13 |
 | Adiadas para depois da migração do .NET | 4, 5, 6 |
-| Adiadas sem prazo | 7, 8, 9 |
+| Adiadas sem prazo | 7, 8, 9, 14 |
 | Recusadas | 10, 11, 12 |
-
-## Prioridade máxima: próxima leva de correções
-
-Registrado em 08/12/2026, durante a migração para o .NET 10 (`docs/migracao-net10.md`). **Este item vem antes de todos os outros**, porque sem ele a API não pode ser testada com banco fora do Windows. Por isso a migração ainda não foi validada no caminho SQL Server: EF Core SqlServer 10.0.16 com `Microsoft.Data.SqlClient` 6.1.8 (era 5.1.6).
-
-### 13. Rodar a API contra um SQL Server em Docker, com o `GenerateDataBase.sql` atualizado
-
-**Problema.** No Mac, `GET https://localhost:5001/customer` retorna 500 com `PlatformNotSupportedException: LocalDB is not supported on this platform`. As causas, verificadas em 08/12/2026:
-
-| Onde | O que acontece |
-|---|---|
-| `src/Equinox.Services.Api/Configurations/DatabaseConfig.cs:12-16` | A API usa `UseSqlServer` em todos os ambientes. |
-| `src/Equinox.Services.Api/appsettings.{Development,Staging,Testing}.json:3` | A connection string é sempre `Server=(localdb)\mssqllocaldb`, e o LocalDB só existe no Windows. |
-| `src/Equinox.Infra.CrossCutting.Identity/Configuration/AspNetIdentityConfig.cs:42-46` | Em Development, o contexto do Identity usa `UseSqlite` com essa mesma connection string do LocalDB. Na API, os contextos de clientes e de eventos ficam em SQL Server e o do Identity em SQLite: uma configuração inconsistente. |
-| A API não aplica migrations | Só o site faz isso (`src/Equinox.UI.Web/Configurations/DbMigrationHelpers.cs:30-36`, em Development ou `Docker`). Além disso, as migrations foram geradas para SQLite e não servem para SQL Server. |
-| `sql/GenerateDataBase.sql` | É o único caminho para criar o banco no SQL Server, mas tem problemas (ver abaixo). |
-
-**Situação do `sql/GenerateDataBase.sql`.**
-- Foi gerado pelo SSMS em 14/12/2016 (commit `deab1df`).
-- As tabelas batem com o modelo atual. Conferi contra os três snapshots: `AspNet*`, `Customers` (`varchar(100)`, `datetime2`) e `StoredEvent` (`Action`, `CreationDate`, `User`).
-- Problemas:
-  - Está em **UTF-16 LE com CRLF**: o git trata o arquivo como binário, então não dá para ver diff nem revisar.
-  - Tem configurações do SSMS de 2016 que não servem para container: `sp_fulltext_database` e cerca de 30 `ALTER DATABASE ... SET`.
-  - Não é idempotente: `CREATE DATABASE` falha se o banco já existir.
-  - **Não semeia nada**: não há usuário nem claim. Na API, só dá para criar usuário por `/account/new`, e o usuário criado assim não tem claims e leva 403 ao gravar clientes.
-  - Não preenche `__EFMigrationsHistory`. Isso não atrapalha a API, mas qualquer `Migrate()` futuro contra esse banco tentaria recriar as tabelas.
-
-**O que fazer** (em ordem, cada passo verificável):
-1. **Container de SQL Server para desenvolvimento.** Criar um `docker-compose.dev.yml` (ou documentar um `docker run`) com `mcr.microsoft.com/mssql/server:2022-latest` na porta 1433. A senha do `sa` vem de variável de ambiente, nunca de arquivo versionado. Nos Macs M-series a imagem é amd64 e roda emulada (Rosetta no Docker Desktop). Os Dockerfiles .NET 6 continuam fora do escopo.
-2. **Reescrever o `sql/GenerateDataBase.sql`:**
-   - converter para UTF-8 com LF;
-   - remover o bloco de fulltext e os `ALTER DATABASE` do SSMS;
-   - envolver a criação em `IF DB_ID('Equinox') IS NULL` e cada tabela em `IF OBJECT_ID(...) IS NULL`;
-   - acrescentar o seed igual ao do site: usuário `teste@teste.com` com o mesmo `PasswordHash` de `DbMigrationHelpers.cs:58` e o claim `Customers: Write,Remove` (`:65-69`).
-3. **Gerar o script a partir do modelo, não à mão.** Com `dotnet ef dbcontext script --context <Contexto>` rodando em ambiente SQL Server, para os três contextos, o SQL sai do modelo atual e não das migrations SQLite. Para isso é preciso instalar a ferramenta `dotnet-ef`, que é uma ferramenta e não um pacote do projeto, **mas peça autorização antes**. Se não for autorizado, comparar o script com os snapshots à mão, como foi feito acima.
-4. **Rodar a API contra o container sem mudar código:**
-   - `ASPNETCORE_ENVIRONMENT=Staging`, porque em Staging os três contextos usam SQL Server e o `appsettings.Staging.json` tem `AppSettings`;
-   - `ConnectionStrings__DefaultConnection="Server=localhost,1433;Database=Equinox;User Id=sa;Password=$SA_PASSWORD;TrustServerCertificate=True"`.
-
-   O `TrustServerCertificate` é necessário porque, desde o SqlClient 4, a conexão é criptografada por padrão e o container usa certificado autoassinado.
-5. **Decidir o caso do Identity em Development** (`AspNetIdentityConfig.cs:42-46`). Opções: a API passa a usar SQL Server também no Identity, ou a regra "SQLite em Development" vale só para o site. Isso muda o comportamento, então precisa de decisão do dono antes.
-6. **Atualizar a documentação:** a seção API do `CLAUDE.md` (hoje diz que fora do Windows os endpoints retornam 500), o `docs/arquitetura.md` e o `docs/migracao-net10.md`.
-
-**Verificação (fecha a pendência da migração .NET 10):**
-- `GET /customer` → 200.
-- `POST /account/enter` com `teste@teste.com` → token JWT.
-- Com o token: `POST`, `PUT` e `DELETE /customer` → 2xx, e `GET /customer/history/{id}` mostra os eventos (event store no SQL Server).
-- `POST /account/new` → usuário criado, mas `POST /customer` com o token dele → 403 (sem claims, como documentado).
-- Log da API sem `fail:`. Além disso, `dotnet build` e `dotnet test` continuam passando.
-
-| Risco | Ganho | Padrão |
-|---|---|---|
-| **Baixo**. Os passos 1 a 4 e 6 não mudam código de produção: só script, configuração por variável de ambiente e docs. Se o compose for um arquivo novo, ele entra como arquivo de desenvolvimento. O passo 5 muda comportamento e depende de decisão. Instalar o `dotnet-ef` depende de autorização. | **Alto**. Valida a migração .NET 10 no caminho SQL Server (EF 10 + SqlClient 6), que hoje não foi testado. Também permite testar a API inteira fora do Windows e deixa o script de banco revisável no git. | **Padrão** (fluxo comando → evento → banco, permissões por claims) |
 
 ## Aplicadas
 
@@ -78,6 +24,34 @@ Aplicadas em 08/12/2026, uma por vez. Depois de cada uma, o build passou sem err
 | 3 | `src/Equinox.UI.Web/Areas/Identity/Pages/Account/Login.cshtml.cs:84` | `lockoutOnFailure: false`: o login do site não bloqueia após senhas erradas, o que permite força bruta. A API já usa `true` (`src/Equinox.Services.Api/Controllers/AccountController.cs:61`). | Passar `true`, deixar as opções de lockout explícitas e traduzir a mensagem. | **Baixo**: um usuário legítimo pode ficar bloqueado por alguns minutos. | **Médio**: proteção básica contra adivinhação de senha. | — |
 
 No item 3, as opções de lockout não ficaram explícitas, porque isso exigiria mexer no `AspNetIdentityConfig.cs`, um arquivo fora do item. Valem os padrões do Identity: 5 tentativas e 5 minutos de bloqueio. O usuário semeado tem `LockoutEnabled = false` e nunca é bloqueado.
+
+### 13. API contra SQL Server em Docker (aplicado em 10/12/2026)
+
+Antes, no Mac, `GET /customer` dava 500 (`LocalDB is not supported`), e os Dockerfiles estavam em .NET 6 com caminhos de `COPY` errados. O que foi feito, sem mudar código C# nem pacotes:
+
+| Arquivo | Mudança |
+|---|---|
+| `src/Equinox.Services.Api/Dockerfile`, `src/Equinox.UI.Web/Dockerfile` | `sdk:10.0` com `--platform=$BUILDPLATFORM` e `-a $TARGETARCH` (multi-arch, nativo em arm64); copia todos os csproj antes do `restore`; final `aspnet:10.0`, porta 8080, usuário não-root. O do site cria `/data` para o SQLite. |
+| `docker-compose.yml` (novo) | `sqlserver` (2022, `linux/amd64`, emulado no Mac via Rosetta), `db-init` (roda o script e termina), `api` (Staging, porta 5080) e `web` (Development + SQLite em volume, porta 5081). |
+| `sql/GenerateDataBase.sql` | Regerado com `dotnet ef dbcontext script` (EF 10) para os 3 contextos. UTF-8/LF, idempotente, `QUOTED_IDENTIFIER ON` (exigido pelos índices filtrados do Identity) e seed de `teste@teste.com` com `Customers: Write,Remove`. |
+| `.env.example`, `.gitignore`, `.dockerignore` | A senha do `sa` fica só no `.env` local; `*.db`, `.env*`, `docs`, `sql` e `tests` saem do contexto de build. |
+
+**Verificação (Mac arm64, Docker 27.3.1):**
+- Imagens `api` e `web` com `Architecture: arm64`.
+- `db-init` sai com exit 0, e de novo na 2ª execução.
+- API:
+  - `GET /customer` → 200.
+  - `POST /account/enter` (`teste@teste.com` / `Teste@123`) → JWT.
+  - `POST`, `PUT` e `DELETE /customer` → 204, e `GET /customer/history/{id}` mostra os eventos.
+  - Usuário de `/account/new` → 403 ao gravar.
+  - `/swagger` → 200.
+  - Log sem `fail:`.
+- Site: `/` e `/sobre` → 200, login → 302, cadastro ok, e os dados persistem após `docker compose restart web`.
+- `dotnet build -c Release` sem erros e `dotnet test` 7/7.
+
+| Risco | Ganho | Padrão |
+|---|---|---|
+| **Baixo/Médio**. O compose é só de desenvolvimento. O SQL Server roda emulado no Apple Silicon e exige o Rosetta ligado no Docker Desktop. | **Alto**. A migração .NET 10 está validada no caminho SQL Server, e a API inteira roda no Mac. | **Padrão** (fluxo comando → evento → banco, permissões por claims) |
 
 ## Adiadas para depois da migração do .NET
 
@@ -97,6 +71,8 @@ No item 3, as opções de lockout não ficaram explícitas, porque isso exigiria
 
 Enquanto o item 9 estiver adiado, o `CLAUDE.md` e o `docs/arquitetura.md` seguem errados: os dois dizem que usuários criados pelo Register não recebem claims, mas a linha 75 concede `Customers: Write`.
 
+Item 14, registrado em 10/12/2026 e fora do item 13 por decisão: na API em Development, o Identity usa SQLite (`src/Equinox.Infra.CrossCutting.Identity/Configuration/AspNetIdentityConfig.cs:42-46`) e os outros contextos usam SQL Server (`src/Equinox.Services.Api/Configurations/DatabaseConfig.cs:12-16`). No Docker, a API contorna isso rodando em Staging. Corrigir muda o comportamento do Identity e precisa de decisão do dono. **Risco:** médio. **Ganho:** médio.
+
 ## Recusadas
 
 | # | Arquivo:linha | Problema | O que fazer | Risco | Ganho | Padrão |
@@ -113,3 +89,4 @@ Achados menores, ainda não triados:
 - `src/Equinox.Domain/Commands/Validations/CustomerValidation.cs:12` aceita nomes de 2 a 150 caracteres, mas a coluna é `varchar(100)` (`CustomerMap.cs:15`). Hoje a ViewModel segura o limite.
 - `src/Equinox.UI.Web/Configurations/DbMigrationHelpers.cs:17` cria um escopo que nunca é descartado e, em seguida, abre um segundo.
 - Quase todas as mensagens ainda estão em inglês (handlers, validações, `HomeController.Errors`, views). Pelo padrão do projeto, traduzir ao tocar.
+- O restore (também no build da imagem Docker) avisa NU1903, vulnerabilidade **alta** (GHSA-jhxf-6qff-p2jg), no `Microsoft.Bcl.Cryptography` 10.0.2, que chega de forma transitiva. Corrigir exige mexer em pacote, então depende de autorização.

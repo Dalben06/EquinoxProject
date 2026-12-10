@@ -23,9 +23,20 @@ Rode com `run_in_background` e monitore a saída até aparecer `Now listening on
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="https://localhost:5001" \
   dotnet run --project src/Equinox.Services.Api --no-launch-profile
 ```
-Use `--no-launch-profile` porque o perfil "Self Hosted" é inválido (`dotnetRunMessages` é string). Sem ele, a API cai em Production e quebra em `AddJwtSupport` (sem `AppSettings`). O Swagger fica em `/swagger`. A API sempre usa SQL Server (LocalDB), então fora do Windows os endpoints que acessam o banco retornam 500 (`LocalDB is not supported`).
+Use `--no-launch-profile` porque o perfil "Self Hosted" é inválido (`dotnetRunMessages` é string). Sem ele, a API cai em Production e quebra em `AddJwtSupport` (sem `AppSettings`). O Swagger fica em `/swagger`. A API sempre usa SQL Server. Com o LocalDB do appsettings, só funciona no Windows; fora dele, use o Docker abaixo.
 
-Usuário semeado: `teste@teste.com`, com o claim `Customers: Write,Remove`. Usuários criados pelo Register ou por `/account/new` não recebem claims e levam 403 ao gravar clientes.
+**Docker** (desenvolvimento; funciona no Mac arm64):
+```bash
+cp .env.example .env     # preencha SA_PASSWORD (senha forte; o .env não é versionado)
+docker compose up -d --build
+```
+- `sqlserver` (porta 1433): roda emulado em amd64. No Docker Desktop, ligue "Use Rosetta for x86_64/amd64 emulation".
+- `db-init`: roda `sql/GenerateDataBase.sql` (idempotente, com o usuário semeado) e termina.
+- `api` em http://localhost:5080: ambiente Staging, SQL Server nos 3 contextos.
+- `web` em http://localhost:5081: ambiente Development, SQLite no volume `web-data`.
+- Os containers só têm HTTP (porta 8080). O aviso "Failed to determine the https port" no log é esperado.
+
+Usuário semeado: `teste@teste.com` (senha `Teste@123`), com o claim `Customers: Write,Remove`. Usuários criados pelo Register ou por `/account/new` não recebem claims e levam 403 ao gravar clientes.
 
 ## Convenções
 
@@ -43,7 +54,8 @@ Usuário semeado: `teste@teste.com`, com o claim `Customers: Write,Remove`. Usu�
 - Ao mudar camadas, referências entre projetos, o fluxo comando → evento → banco ou o Identity, consulte antes o `docs/arquitetura.md`.
 - Rode `dotnet test` depois de mudar dependências ou criar tipos. Os testes NetArchTest barram, por exemplo, Domain referenciando outros projetos `Equinox.*`, interfaces sem `I` e classes `Base*` não abstratas.
 - Migrations: são três contextos (`EquinoxContext`, `EventStoreSqlContext`, `EquinoxIdentityContext`), e as existentes foram geradas para SQLite. Use `--startup-project src/Equinox.UI.Web --context <Contexto>`.
-- Ignore os Dockerfiles (imagem .NET 6, desatualizada) e `src/Equinox.UI.Web/Data/ApplicationDbContext.cs` (scaffolding sem uso).
+- Ignore o `src/Equinox.UI.Web/Data/ApplicationDbContext.cs` (scaffolding sem uso).
+- Ao adicionar um projeto referenciado pela API ou pelo site, inclua o `.csproj` dele nas linhas `COPY` do Dockerfile correspondente (o `restore` roda antes do `COPY src/`).
 - Nenhum pacote novo, nem troca de versão major, sem me perguntar antes. Veja "Dependências".
 - Com o site rodando em `dotnet watch`, pare o watch antes de `dotnet build` ou `dotnet test` e suba de novo depois: o site no ar trava arquivo (erro MSB3027).
 
