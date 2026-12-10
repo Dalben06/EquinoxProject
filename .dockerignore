@@ -23,3 +23,9 @@
 **/values.dev.yaml
 LICENSE
 README.md
+**/*.db
+**/.idea
+.env*
+docs
+sql
+tests
